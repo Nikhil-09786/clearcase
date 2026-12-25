@@ -3,10 +3,14 @@ import { config } from '../config.js';
 
 const transport = config.smtp ? nodemailer.createTransport(config.smtp) : null;
 
+export const outbox = []; // filled only during tests
+
 // A failed email must never undo a saved status change, so errors are only logged.
 export async function sendMail(to, subject, text) {
   if (!transport) {
-    if (process.env.NODE_ENV !== 'test') console.log(`[email not sent, SMTP is off] to=${to} subject="${subject}"`);
+    if (process.env.NODE_ENV === 'test') outbox.push({ to, subject, text });
+    // The text can hold a reset link, so it is never printed in production.
+    else console.log(`[email not sent, SMTP is off] to=${to} subject="${subject}"${config.production ? '' : `\n${text}\n`}`);
     return true;
   }
   try {

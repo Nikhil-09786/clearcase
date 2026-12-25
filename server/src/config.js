@@ -18,6 +18,8 @@ export const config = {
   root,
   port: Number(env.PORT) || 4000,
   production: env.NODE_ENV === 'production',
+  appUrl: (env.APP_URL || 'http://localhost:5173').replace(/\/$/, ''),
+  retentionDays: Number(env.FILE_RETENTION_DAYS) || 30,
   jwtSecret: env.JWT_SECRET,
   fileKey: Buffer.from(env.FILE_KEY, 'hex'),
   storageDir: env.STORAGE_DIR || path.join(root, 'storage'),

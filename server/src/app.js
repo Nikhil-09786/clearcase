@@ -15,7 +15,10 @@ import { documentsRouter } from './routes/documents.js';
 export const app = express();
 if (config.production) app.set('trust proxy', 1);
 app.use(helmet({
-  contentSecurityPolicy: { directives: { upgradeInsecureRequests: config.production ? [] : null } },
+  contentSecurityPolicy: { directives: {
+    scriptSrc: ["'self'", "'wasm-unsafe-eval'"], // the passport reader runs as WebAssembly
+    upgradeInsecureRequests: config.production ? [] : null,
+  } },
   strictTransportSecurity: config.production,
 }));
 app.use(express.json({ limit: '20kb' }));

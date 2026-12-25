@@ -187,6 +187,41 @@ test('at-risk cases come first and are emailed once', async () => {
   assert.equal(await sendRiskAlerts(), 0);
 });
 
+test('password reset works once and signs out old sessions', async () => {
+  const { outbox } = await import('../src/lib/mailer.js');
+  const old = new Client();
+  await old.call('POST', '/auth/login', { email: 'other@example.com', password: PASSWORD });
+  const count = outbox.length;
+  assert.equal((await old.call('POST', '/auth/forgot', { email: 'nobody@example.com' })).status, 202);
+  assert.equal((await old.call('POST', '/auth/forgot', { email: 'other@example.com' })).status, 202);
+  for (let i = 0; i < 50 && outbox.length === count; i += 1) await new Promise((r) => setTimeout(r, 20));
+  assert.equal(outbox.length, count + 1);
+  const token = outbox.at(-1).text.match(/reset#(\S+)/)[1];
+  const [stored] = await query('SELECT token_hash FROM password_resets');
+  assert.notEqual(stored.token_hash, token);
+  const change = () => new Client().call('POST', '/auth/reset', { token, password: 'a brand new password' });
+  const both = await Promise.all([change(), change()]);
+  assert.deepEqual(both.map((r) => r.status).sort(), [204, 400]);
+  assert.equal((await old.call('GET', '/auth/me')).status, 401);
+  assert.equal((await old.call('POST', '/auth/login', { email: 'other@example.com', password: PASSWORD })).status, 401);
+  assert.equal((await old.call('POST', '/auth/login', { email: 'other@example.com', password: 'a brand new password' })).status, 200);
+  await query("INSERT INTO password_resets SELECT SHA2('late', 256), id, UTC_TIMESTAMP() - INTERVAL 1 MINUTE FROM users LIMIT 1");
+  assert.equal((await old.call('POST', '/auth/reset', { token: 'late', password: PASSWORD })).status, 400);
+});
+
+test('files are deleted after a case is completed, but history stays', async () => {
+  const { deleteOldFiles } = await import('../src/lib/retention.js');
+  const [{ id }] = await query("SELECT id FROM cases WHERE status = 'completed' LIMIT 1");
+  const before = (await readdir(process.env.STORAGE_DIR)).length;
+  assert.equal(await deleteOldFiles(30), 0);
+  await query("UPDATE case_events SET created_at = created_at - INTERVAL 31 DAY WHERE case_id = ?", [id]);
+  assert.equal(await deleteOldFiles(30), 3);
+  assert.equal((await readdir(process.env.STORAGE_DIR)).length, before - 3);
+  const view = (await asha.call('GET', `/cases/${id}`)).body;
+  assert.equal(view.documents.length, 0);
+  assert.ok(view.access.length > 0);
+});
+
 test('repeated wrong passwords are blocked', async () => {
   const c = new Client();
   let last;

@@ -92,3 +92,11 @@ CREATE TABLE IF NOT EXISTS access_logs (
   FOREIGN KEY (user_id) REFERENCES users(id),
   FOREIGN KEY (document_id) REFERENCES documents(id)
 );
+
+-- Only a hash of the token is kept, so a leaked database can't be used to reset passwords.
+CREATE TABLE IF NOT EXISTS password_resets (
+  token_hash CHAR(64) PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  expires_at DATETIME NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);

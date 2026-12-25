@@ -1,11 +1,12 @@
 import '@fontsource-variable/public-sans';
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { api } from './api.js';
 import { CasePage } from './pages/CasePage.jsx';
 import { Dashboard } from './pages/Dashboard.jsx';
 import { NewCase } from './pages/NewCase.jsx';
+import { ResetPassword } from './pages/ResetPassword.jsx';
 import { SignIn } from './pages/SignIn.jsx';
 import './styles.css';
 
@@ -16,6 +17,8 @@ function App() {
     api('/auth/me').then((d) => setUser(d.user)).catch((err) => (err.status === 401 ? setUser(null) : setError(err.message)));
   }, []);
 
+  const { pathname } = useLocation();
+  if (pathname === '/reset') return <ResetPassword onDone={() => setUser(null)} />;
   if (error) return <main className="page"><p className="error" role="alert">{error}</p></main>;
   if (user === undefined) return <main className="page"><p className="muted">Loading…</p></main>;
   if (!user) return <SignIn onUser={setUser} />;

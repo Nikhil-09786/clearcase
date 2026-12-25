@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.js';
+import { readPassport } from '../readPassport.js';
 import { COUNTRIES, daysLeft, ErrorText, showDate, showTime, Stage, STAGES, useAction } from '../ui.jsx';
 
 const PATH = ['draft', 'checking', 'ready', 'submitted', 'completed'];
@@ -27,14 +28,38 @@ function UploadForm({ caseId, rule, applicant, onDone }) {
     await api(`/cases/${caseId}/documents`, { method: 'POST', body });
     onDone();
   });
+  const form = useRef(null);
+  const [photo, setPhoto] = useState(null);
+  const [reading, setReading] = useState(false);
+  const [message, setMessage] = useState('');
+  const fill = async () => {
+    setReading(true);
+    setMessage('Reading the passport…');
+    const found = await readPassport(photo).catch(() => null);
+    if (!form.current) return;
+    if (found) {
+      form.current.elements.name_on_doc.value = found.name;
+      form.current.elements.expiry_date.value = found.expiry;
+    }
+    setMessage(found ? 'Name and expiry date filled in. Compare them with your passport.'
+      : "Couldn't read this photo. Try a flat, sharp one showing the two lines at the bottom, or type the details.");
+    setReading(false);
+  };
   return (
-    <form className="upload" onSubmit={(e) => { e.preventDefault(); run(e.currentTarget); }}>
-      <label className="wide">File<input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" required /><small>PDF, JPG or PNG, up to 5 MB</small></label>
+    <form ref={form} className="upload" onSubmit={(e) => { e.preventDefault(); run(e.currentTarget); }}>
+      <label className="wide">File<input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" required disabled={reading}
+        onChange={(e) => { const f = e.target.files[0]; setPhoto(f?.type.startsWith('image/') ? f : null); setMessage(''); }} /><small>PDF, JPG or PNG, up to 5 MB</small></label>
+      {rule.doc_type === 'passport' && photo && (
+        <div className="wide reader">
+          <button type="button" onClick={fill} disabled={reading}>Fill in from photo</button>
+          <p role="status">{message || 'Reads the name and expiry date on your device.'}</p>
+        </div>
+      )}
       <label className="wide">Name exactly as shown on it<input name="name_on_doc" required minLength={2} maxLength={120} placeholder={applicant} /></label>
       <label>Issue date{rule.max_age_days == null && ' (optional)'}<input type="date" name="issue_date" required={rule.max_age_days != null} /></label>
       {rule.needs_expiry && <label>Expiry date<input type="date" name="expiry_date" required /></label>}
       <ErrorText>{error}</ErrorText>
-      <button className="primary" disabled={busy}>{busy ? 'Uploading…' : 'Upload and check'}</button>
+      <button className="primary" disabled={busy || reading}>{busy ? 'Uploading…' : 'Upload and check'}</button>
     </form>
   );
 }
@@ -56,7 +81,7 @@ function DocumentRow({ rule, doc, view, reload }) {
           {can_upload && <button onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Cancel' : doc ? 'Replace' : 'Add'}</button>}
         </div>
       </div>
-      {!doc && !open && can_open && <p className="missing">Not added yet</p>}
+      {!doc && !open && can_open && <p className="missing">{view.case.status === 'completed' ? 'Deleted after the case was completed' : 'Not added yet'}</p>}
       {doc && !open && (
         <ul className="checks">
           {doc.checks.map((c) => <li key={c.rule} className={c.result}><b>{RESULT[c.result]}</b>{c.message}</li>)}
